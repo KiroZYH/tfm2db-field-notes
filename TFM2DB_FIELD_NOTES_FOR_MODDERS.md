@@ -1,12 +1,13 @@
-# TFM2DB Field Notes and CSV Export Reference
+# TFM2DB Field Notes and CSV Roundtrip Reference
 
-This document summarizes field-level TFM2DB reverse-engineering notes that may be useful for modding tools. It is focused on read/export logic and dynamic offsets. The companion script is:
+This document summarizes field-level TFM2DB reverse-engineering notes that may be useful for modding tools. It is focused on read/export logic, dynamic offsets, and fixed-width CSV patching. The companion tools are:
 
 ```text
-tfm2db_field_export.py
+tools/template_roundtrip/tfm2db_to_csv.py
+tools/template_roundtrip/csv_to_tfm2db.py
 ```
 
-The script is read-only and exports:
+The exporter writes:
 
 ```text
 players.csv
@@ -14,7 +15,9 @@ teams.csv
 coaches.csv
 ```
 
-It does not rebuild Rust bincode and does not edit the database. It anchors on decoded record kinds and then reads fields in place.
+The importer is conservative: it patches supported fixed-width values back into
+the matching template database. It does not add/remove records, resize strings,
+or rebuild dynamic vectors.
 
 ## Wrapper
 
@@ -321,6 +324,21 @@ display_order = [0, 1, 5, 2, 3, 4, 6, 7, 8, 9]
 display_stat[i] = raw_stat[display_order[i]]
 ```
 
+Observed display meanings:
+
+```text
+display_stat_1   BP
+display_stat_2   tactics
+display_stat_3   feedback
+display_stat_4   negotiation
+display_stat_5   player ability judgement
+display_stat_6   player potential judgement
+display_stat_7   power analysis
+display_stat_8   mechanics training
+display_stat_9   decision training
+display_stat_10  mental training
+```
+
 Coach team fields:
 
 ```text
@@ -328,7 +346,39 @@ in_team = u64(stats_start + 88)
 team_id = u64(stats_start + 96)
 ```
 
-Coach age, salary, and contract fields are not decoded in this script. They may follow a similar tail layout to athlete records, but this has not been validated.
+Coach contract fields start immediately after the team fields:
+
+```text
+contract_tail = stats_start + 104
+
+[start_date LPString]
+[start_time LPString]
+[end_date LPString]
+[end_time LPString]
+
+weekly_salary_raw_krw        = f64(offset_after_four_strings)
+transfer_value_raw_krw_guess = f64(offset_after_four_strings + 8)
+```
+
+Coach age and role use the same packed-u32 style seen in some athlete age
+fields:
+
+```text
+age_raw        = u32(salary_offset + 112)
+age            = age_raw / 256
+
+coach_role_raw = u32(salary_offset + 128)
+coach_role_id  = coach_role_raw / 256
+```
+
+Observed role ids:
+
+```text
+0 = head coach
+1 = coach
+2 = scout
+3 = analyst
+```
 
 ## Exported CSV Files
 
@@ -370,18 +420,23 @@ Includes:
 ```text
 coach id/name
 visible team id/name
+age, role, raw weekly salary in KRW, and contract dates
+10 named display-order coach values
 10 display-order coach values
 10 raw-order coach values
 coach offsets
 ```
 
-## Script Usage
+## Tool Usage
 
 ```powershell
-python tfm2db_field_export.py input.tfm2db output_dir
+cd tools/template_roundtrip
+python tfm2db_to_csv.py input.tfm2db original_csv
+python csv_to_tfm2db.py input.tfm2db original_csv edited_csv output.tfm2db --dry-run
+python csv_to_tfm2db.py input.tfm2db original_csv edited_csv output.tfm2db
 ```
 
-If `output_dir` is omitted, the script writes to:
+If the export `output_dir` is omitted, the exporter writes to:
 
 ```text
 exports/<input-stem>-field-export
@@ -390,7 +445,7 @@ exports/<input-stem>-field-export
 Example:
 
 ```powershell
-python tfm2db_field_export.py tfm2_teams_and_rosters.tfm2db exports/field-export
+python tfm2db_to_csv.py tfm2_teams_and_rosters.tfm2db exports/field-export
 ```
 
 ## Notes For Porting To Go Tools
@@ -404,8 +459,9 @@ The highest-impact changes to port are:
 4. Read visible team fields from dynamic offsets.
 5. Export contract date strings and raw weekly_salary f64.
 6. Normalize age from either raw age or age*256 encoding.
-7. Optionally expose coaches.csv.
-8. Optionally expose team finance columns.
+7. Expose coach roles, coach age, coach salary, and named coach stats.
+8. Expose team finance columns.
+9. Use exported offsets for a conservative fixed-width CSV patcher.
 ```
 
-For editing/repacking, string and vector length changes remain riskier than fixed-width numeric edits. A conservative first step would be export-only, then numeric-only repack for fields whose offsets were exported exactly.
+For editing/repacking, string and vector length changes remain riskier than fixed-width numeric edits. The included importer intentionally limits itself to fields whose offsets can be exported and patched without resizing the payload.

@@ -1,19 +1,26 @@
 # TFM2DB Field Notes
 
-Read-only field notes and a compact CSV exporter for Teamfight Manager 2
-`.tfm2db` reverse-engineering.
+Field notes and small CSV roundtrip tools for Teamfight Manager 2 `.tfm2db`
+reverse-engineering.
 
 This repository is intended as a small technical reference for modding tool
-authors. It is not a replacement for a full unpack/repack pipeline.
+authors. The tools are template-based patchers, not a full database generator.
 
 ## Contents
 
 ```text
 TFM2DB_FIELD_NOTES_FOR_MODDERS.md  Field layout notes and offset details
-tfm2db_field_export.py             Read-only CSV exporter
+tools/template_roundtrip/           Template-based CSV export/import tools
 ```
 
-The exporter writes:
+The roundtrip tools are:
+
+```text
+tools/template_roundtrip/tfm2db_to_csv.py
+tools/template_roundtrip/csv_to_tfm2db.py
+```
+
+`tfm2db_to_csv.py` writes:
 
 ```text
 players.csv
@@ -24,11 +31,21 @@ coaches.csv
 ## Usage
 
 ```bash
-python tfm2db_field_export.py path/to/database.tfm2db out_csv
+cd tools/template_roundtrip
+
+python tfm2db_to_csv.py path/to/template_database.tfm2db original_csv
+python csv_to_tfm2db.py path/to/template_database.tfm2db original_csv edited_csv output.tfm2db --dry-run
+python csv_to_tfm2db.py path/to/template_database.tfm2db original_csv edited_csv output.tfm2db
 ```
 
-The script does not edit, repack, or rebuild the database. It only reads the
-gzip payload and exports currently decoded fields.
+`csv_to_tfm2db.py` compares `original_csv` with `edited_csv`, patches supported
+fixed-width fields back into the original template database, then updates the
+TFM2 wrapper gzip length and CRC32.
+
+The edited CSV should be based on the matching template database and template
+CSV export. Do not change untested structural fields such as record counts,
+names, name lengths, logo strings, or language-vector length. Those may require
+offset rebuilding and are intentionally outside this first importer.
 
 ## Main Notes
 
@@ -41,8 +58,10 @@ gzip payload and exports currently decoded fields.
 - The exporter decodes visible player stats, role aptitude, communication
   aptitude, dynamic potential fields, fans, team assignment, age, raw weekly
   salary in KRW, and contract date fields.
-- The exporter also includes optional coach rows and raw KRW team finance
-  columns.
+- The exporter also includes coach rows with role, age, raw weekly salary in
+  KRW, contract dates, named coach stats, and raw KRW team finance columns.
+- The importer can patch supported player, coach, and team fields from edited
+  CSV files back into the matching template `.tfm2db`.
 
 These notes are based on local reverse-engineering and game-editor comparison.
 Please treat the heuristic sections as reference material rather than a formal

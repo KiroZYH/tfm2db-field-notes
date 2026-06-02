@@ -99,6 +99,26 @@ POTENTIAL_FIELDS = [
 
 COACH_DISPLAY_ORDER = [0, 1, 5, 2, 3, 4, 6, 7, 8, 9]
 
+COACH_DISPLAY_FIELDS = [
+    "coach_bp",
+    "coach_tactics",
+    "coach_feedback",
+    "coach_negotiation",
+    "coach_player_ability_judgement",
+    "coach_player_potential_judgement",
+    "coach_power_analysis",
+    "coach_mechanics_training",
+    "coach_decision_training",
+    "coach_mental_training",
+]
+
+COACH_ROLE_NAMES = {
+    0: "head_coach",
+    1: "coach",
+    2: "scout",
+    3: "analyst",
+}
+
 
 @dataclass(frozen=True)
 class TeamRecord:
@@ -171,6 +191,12 @@ def normalized_age(age_raw: int) -> float | int | str:
     if abs(value - round(value)) < 1e-9:
         return int(round(value))
     return round(value, 3)
+
+
+def normalized_packed_u32(value: int) -> int:
+    if value % 256 == 0:
+        return value // 256
+    return value
 
 
 def parse_teams(data: bytes) -> list[TeamRecord]:
@@ -333,6 +359,71 @@ def parse_contract_tail(data: bytes, after_name: int, date_idx: int) -> dict[str
     return out
 
 
+def parse_coach_contract_tail(data: bytes, stats_start: int) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "contract_start_date": "",
+        "contract_start_time": "",
+        "contract_end_date": "",
+        "contract_end_time": "",
+        "contract_summary": "",
+        "weekly_salary_raw_krw": "",
+        "salary_offset": "",
+        "transfer_value_raw_krw_guess": "",
+        "transfer_value_offset_guess": "",
+        "age_raw": "",
+        "age": "",
+        "age_offset": "",
+        "coach_role_raw": "",
+        "coach_role_id": "",
+        "coach_role_name": "",
+        "coach_role_offset": "",
+    }
+
+    offset = stats_start + 104
+    strings: list[str] = []
+    for _index in range(4):
+        if offset + 8 > len(data):
+            return out
+        length = u64(data, offset)
+        if length > 64 or offset + 8 + length > len(data):
+            return out
+        text = decode_text(data[offset + 8 : offset + 8 + length])
+        if not is_printable_text(text):
+            return out
+        strings.append(text)
+        offset += 8 + int(length)
+
+    out["contract_start_date"] = strings[0]
+    out["contract_start_time"] = strings[1]
+    out["contract_end_date"] = strings[2]
+    out["contract_end_time"] = strings[3]
+    out["contract_summary"] = f"{strings[0]} {strings[1]} -> {strings[2]} {strings[3]}"
+
+    if offset + 16 <= len(data):
+        out["salary_offset"] = offset
+        out["transfer_value_offset_guess"] = offset + 8
+        out["weekly_salary_raw_krw"] = f64(data, offset)
+        out["transfer_value_raw_krw_guess"] = f64(data, offset + 8)
+
+    age_offset = offset + 112
+    if age_offset + 4 <= len(data):
+        age_raw = u32(data, age_offset)
+        out["age_offset"] = age_offset
+        out["age_raw"] = age_raw
+        out["age"] = normalized_age(age_raw)
+
+    role_offset = offset + 128
+    if role_offset + 4 <= len(data):
+        role_raw = u32(data, role_offset)
+        role_id = normalized_packed_u32(role_raw)
+        out["coach_role_offset"] = role_offset
+        out["coach_role_raw"] = role_raw
+        out["coach_role_id"] = role_id
+        out["coach_role_name"] = COACH_ROLE_NAMES.get(role_id, "")
+
+    return out
+
+
 def build_player_row(data: bytes, pos: int, teams_by_id: dict[int, TeamRecord]) -> Row | None:
     player_id = u64(data, pos + 8)
     name_len = u64(data, pos + 16)
@@ -491,7 +582,6 @@ def build_coach_row(data: bytes, pos: int, teams_by_id: dict[int, TeamRecord]) -
 
     in_team = u64(data, stats_start + 88)
     team_id = u64(data, stats_start + 96)
-    team_status = u64(data, stats_start + 104)
     if in_team > 1 or team_id > 10000:
         return None
 
@@ -502,10 +592,12 @@ def build_coach_row(data: bytes, pos: int, teams_by_id: dict[int, TeamRecord]) -
         "in_team": int(in_team),
         "team_id": int(team_id) if in_team else "",
         "team_name": teams_by_id.get(int(team_id)).name if in_team and int(team_id) in teams_by_id else "",
-        "team_status": int(team_status),
         "coach_offset": pos,
         "stats_start_offset": stats_start,
     }
+    row.update(parse_coach_contract_tail(data, stats_start))
+    for column, value in zip(COACH_DISPLAY_FIELDS, display_stats):
+        row[column] = int(value)
     for index, value in enumerate(display_stats, 1):
         row[f"coach_display_stat_{index}"] = int(value)
     for index, value in enumerate(raw_stats, 1):
@@ -535,8 +627,24 @@ def export_coaches(rows: list[Row], out_path: Path) -> None:
         "in_team",
         "team_id",
         "team_name",
-        "team_status",
+        "coach_role_id",
+        "coach_role_name",
+        "coach_role_raw",
+        "coach_role_offset",
+        "age",
+        "age_raw",
+        "age_offset",
+        "weekly_salary_raw_krw",
+        "salary_offset",
+        "transfer_value_raw_krw_guess",
+        "transfer_value_offset_guess",
+        "contract_summary",
+        "contract_start_date",
+        "contract_start_time",
+        "contract_end_date",
+        "contract_end_time",
     ]
+    columns.extend(COACH_DISPLAY_FIELDS)
     columns.extend(f"coach_display_stat_{index}" for index in range(1, 11))
     columns.extend(f"coach_raw_stat_{index}" for index in range(1, 11))
     columns.extend(["coach_offset", "stats_start_offset"])
