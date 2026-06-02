@@ -35,9 +35,6 @@ HEADER_SIZE = 24
 MAX_NAME_LEN = 96
 SLOT_SIZE = 8
 
-ANNUAL_SALARY_SCALE_WAN = 34560.0
-TEAM_MONEY_SCALE_WAN = 180.0 * 10000.0
-
 
 ABILITY_BINARY_FIELDS = [
     "unit_kill",
@@ -176,10 +173,6 @@ def normalized_age(age_raw: int) -> float | int | str:
     return round(value, 3)
 
 
-def wan(value: float, scale: float) -> float:
-    return round(value / scale, 3)
-
-
 def parse_teams(data: bytes) -> list[TeamRecord]:
     raw: list[tuple[int, str, int, int, str, int | None]] = []
     marker = struct.pack("<Q", TEAM_KIND)
@@ -246,12 +239,9 @@ def export_teams(data: bytes, teams: list[TeamRecord], out_path: Path) -> None:
         "team_logo",
         "team_logo_offset",
         "finance_offset",
-        "finance_base_internal",
-        "transfer_budget_internal",
-        "salary_budget_internal",
-        "finance_base_wan",
-        "transfer_budget_wan",
-        "salary_budget_wan",
+        "finance_base_raw_krw",
+        "transfer_budget_raw_krw",
+        "salary_budget_raw_krw",
     ]
     with out_path.open("w", encoding="utf-8-sig", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=columns)
@@ -271,12 +261,9 @@ def export_teams(data: bytes, teams: list[TeamRecord], out_path: Path) -> None:
                 row.update(
                     {
                         "finance_offset": money_offset,
-                        "finance_base_internal": vals[0],
-                        "transfer_budget_internal": vals[1],
-                        "salary_budget_internal": vals[2],
-                        "finance_base_wan": wan(vals[0], TEAM_MONEY_SCALE_WAN),
-                        "transfer_budget_wan": wan(vals[1], TEAM_MONEY_SCALE_WAN),
-                        "salary_budget_wan": wan(vals[2], TEAM_MONEY_SCALE_WAN),
+                        "finance_base_raw_krw": vals[0],
+                        "transfer_budget_raw_krw": vals[1],
+                        "salary_budget_raw_krw": vals[2],
                     }
                 )
             writer.writerow(row)
@@ -290,10 +277,8 @@ def parse_contract_tail(data: bytes, after_name: int, date_idx: int) -> dict[str
         "contract_end_date": "",
         "contract_end_time": "",
         "contract_summary": "",
-        "annual_salary_internal": "",
-        "annual_salary_wan": "",
-        "transfer_value_internal_guess": "",
-        "transfer_value_wan_guess": "",
+        "weekly_salary_raw_krw": "",
+        "transfer_value_raw_krw_guess": "",
         "age_raw": "",
         "age": "",
         "age_offset": "",
@@ -331,14 +316,12 @@ def parse_contract_tail(data: bytes, after_name: int, date_idx: int) -> dict[str
     out["contract_summary"] = f"{strings[0]} {strings[1]} -> {strings[2]} {strings[3]}"
 
     if offset + 16 <= len(data):
-        salary_internal = f64(data, offset)
-        transfer_internal = f64(data, offset + 8)
+        weekly_salary_raw_krw = f64(data, offset)
+        transfer_value_raw_krw_guess = f64(data, offset + 8)
         out["salary_offset"] = offset
         out["transfer_value_offset_guess"] = offset + 8
-        out["annual_salary_internal"] = salary_internal
-        out["annual_salary_wan"] = wan(salary_internal, ANNUAL_SALARY_SCALE_WAN)
-        out["transfer_value_internal_guess"] = transfer_internal
-        out["transfer_value_wan_guess"] = wan(transfer_internal, ANNUAL_SALARY_SCALE_WAN)
+        out["weekly_salary_raw_krw"] = weekly_salary_raw_krw
+        out["transfer_value_raw_krw_guess"] = transfer_value_raw_krw_guess
 
     age_offset = offset + 112
     if age_offset + 4 <= len(data):
@@ -468,11 +451,9 @@ def export_players(rows: list[Row], out_path: Path) -> None:
         "age",
         "age_raw",
         "age_offset",
-        "annual_salary_wan",
-        "annual_salary_internal",
+        "weekly_salary_raw_krw",
         "salary_offset",
-        "transfer_value_wan_guess",
-        "transfer_value_internal_guess",
+        "transfer_value_raw_krw_guess",
         "transfer_value_offset_guess",
         "contract_summary",
         "contract_start_date",

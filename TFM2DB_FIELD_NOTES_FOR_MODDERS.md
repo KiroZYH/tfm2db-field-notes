@@ -66,11 +66,14 @@ money[1] = transfer budget
 money[2] = salary budget
 ```
 
-Observed display scale for budget values:
+These values appear to be stored as raw KRW amounts. The game converts the raw
+KRW value into the selected display currency at render time. Language/locale then
+controls formatting, such as `K/M` versus `万/亿`.
 
 ```text
-displayed_budget_wan = internal_value / 180 / 10000
-internal_value       = displayed_budget_wan * 180 * 10000
+finance_base_raw_krw      = money[0]
+transfer_budget_raw_krw   = money[1]
+salary_budget_raw_krw     = money[2]
 ```
 
 The exporter scans near the team name tail for a three-f64 block in a plausible money range. This is heuristic, but it has worked on both generated and custom-logo databases tested locally.
@@ -247,7 +250,7 @@ team_id = u64(afterName + team_id_idx * 8)
 
 This `team_id` is the visible team relation used by the exporter.
 
-### Contract Dates, Annual Salary, Value Candidate, Age
+### Contract Dates, Salary, Value Candidate, Age
 
 At `contract_date_idx`, players with contracts store four LPStrings:
 
@@ -261,14 +264,16 @@ At `contract_date_idx`, players with contracts store four LPStrings:
 Immediately after those four LPStrings:
 
 ```text
-annual_salary_internal      = f64(offset)
-transfer_value_internal (?) = f64(offset + 8)
+weekly_salary_raw_krw        = f64(offset)
+transfer_value_raw_krw_guess = f64(offset + 8)
 ```
 
-Observed annual salary display scale:
+The first f64 appears to be the raw weekly salary in KRW. The editor displays
+annual salary by applying the selected currency settings and display format,
+roughly:
 
 ```text
-annual_salary_wan = annual_salary_internal / 34560
+game_display_salary ~= weekly_salary_raw_krw * 52 / selected_currency_rate
 ```
 
 The second f64 is exported as a transfer/value-like candidate. Its exact game-facing meaning should be cross-checked before editing.
@@ -335,7 +340,7 @@ Includes:
 player id/name
 visible team id/name
 age and age_raw
-annual salary
+raw weekly salary in KRW
 contract dates
 12 ability values in game display order
 5 role proficiency values
@@ -355,7 +360,7 @@ team id/name
 logo reference
 team offsets
 finance triple, if found
-transfer/salary budget in displayed wan units
+raw KRW finance, transfer budget, and salary budget values
 ```
 
 ### coaches.csv
@@ -397,11 +402,10 @@ The highest-impact changes to port are:
 2. Read potential fields from dynamic potential_start_idx.
 3. Add fans as a separate dynamic uint32 field.
 4. Read visible team fields from dynamic offsets.
-5. Export contract date strings and annual_salary f64.
+5. Export contract date strings and raw weekly_salary f64.
 6. Normalize age from either raw age or age*256 encoding.
 7. Optionally expose coaches.csv.
 8. Optionally expose team finance columns.
 ```
 
 For editing/repacking, string and vector length changes remain riskier than fixed-width numeric edits. A conservative first step would be export-only, then numeric-only repack for fields whose offsets were exported exactly.
-

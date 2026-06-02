@@ -39,9 +39,10 @@ gzip payload and exports currently decoded fields.
 - Athlete/player tail fields should be read from dynamic offsets because the
   language/communication vector can vary in length.
 - The exporter decodes visible player stats, role aptitude, communication
-  aptitude, dynamic potential fields, fans, team assignment, age, annual salary,
-  and contract date fields.
-- The exporter also includes optional coach rows and team finance columns.
+  aptitude, dynamic potential fields, fans, team assignment, age, raw weekly
+  salary in KRW, and contract date fields.
+- The exporter also includes optional coach rows and raw KRW team finance
+  columns.
 
 These notes are based on local reverse-engineering and game-editor comparison.
 Please treat the heuristic sections as reference material rather than a formal
