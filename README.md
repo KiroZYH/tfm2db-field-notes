@@ -73,9 +73,14 @@ Thanks to [eminyilmazz/tfm2-real-teams-and-rosters](https://github.com/eminyilma
 for publishing their TFM2DB modding tools. Their Go `unpack`, `repack`, and
 `validate` workflow was a useful reference point for wrapper/gzip handling,
 CSV-based roster editing, header length/CRC updates, LPString scanning, custom
-logo validation, and general tool structure. This project builds on separate
-field-level tests and game-editor comparisons, but that public tooling made it
-much easier to compare assumptions against a working mod pipeline.
+logo validation, and general tool structure.
+
+Their athlete parsing code also helped point this project toward the player
+tail area that contains role aptitude, language/communication values, contract
+dates, salary-like values, and age. The field layout in this repository was then
+rechecked against controlled game-editor edits, which led to the dynamic-offset
+model used here for language vectors, potential values, fans, raw weekly salary
+values, and related fields.
 
 ## License
 
