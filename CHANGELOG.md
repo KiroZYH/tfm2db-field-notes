@@ -15,3 +15,5 @@
   - decoded raw weekly coach salary in KRW.
 - Clarified that player salaries and team finance values are exported as raw
   KRW-like game values rather than locale-specific display conversions.
+- Added acknowledgements for the public `tfm2-real-teams-and-rosters` tooling
+  that helped compare wrapper/gzip, CSV, repack, and validation assumptions.

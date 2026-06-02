@@ -67,6 +67,16 @@ These notes are based on local reverse-engineering and game-editor comparison.
 Please treat the heuristic sections as reference material rather than a formal
 file-format specification.
 
+## Acknowledgements
+
+Thanks to [eminyilmazz/tfm2-real-teams-and-rosters](https://github.com/eminyilmazz/tfm2-real-teams-and-rosters)
+for publishing their TFM2DB modding tools. Their Go `unpack`, `repack`, and
+`validate` workflow was a useful reference point for wrapper/gzip handling,
+CSV-based roster editing, header length/CRC updates, LPString scanning, custom
+logo validation, and general tool structure. This project builds on separate
+field-level tests and game-editor comparisons, but that public tooling made it
+much easier to compare assumptions against a working mod pipeline.
+
 ## License
 
 MIT. See `LICENSE`.
